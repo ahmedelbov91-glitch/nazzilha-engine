@@ -1,4 +1,4 @@
-import os, subprocess, tempfile, urllib.parse, json
+import os, subprocess, tempfile, urllib.parse, urllib.request, json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 POT = os.environ.get("POT_URL", "http://pot-provider.railway.internal:4416")
@@ -13,7 +13,6 @@ class H(BaseHTTPRequestHandler):
 
         if u.path == "/snap":
             q = urllib.parse.parse_qs(u.query); url = (q.get("url") or [""])[0]
-            import urllib.request
             req = urllib.request.Request("https://snapsave.app/action.php?lang=en",
                 data=urllib.parse.urlencode({"url": url}).encode(),
                 headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36", "Referer": "https://snapsave.app/"})
