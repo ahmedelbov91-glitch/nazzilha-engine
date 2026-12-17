@@ -1,0 +1,57 @@
+import os, subprocess, tempfile, urllib.parse, json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+POT = os.environ.get("POT_URL", "http://pot-provider.railway.internal:4416")
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path)
+        if u.path == "/":
+            return self.send_json({"ok": True, "service": "nazzilha-engine"})
+        if u.path != "/dl":
+            return self.send_json({"ok": False}, 404)
+        q = urllib.parse.parse_qs(u.query)
+        url = (q.get("url") or [""])[0]
+        mode = (q.get("mode") or ["auto"])[0]
+        if not url.startswith("http"):
+            return self.send_json({"ok": False, "error": "bad url"}, 400)
+        if mode == "audio":
+            fmt, ext = "ba/b", "mp3"
+            extra = ["-x", "--audio-format", "mp3"]
+        else:
+            h = {"1080":1080,"720":720,"480":480}.get(mode, 1080)
+            fmt, ext = f"bv*[height<={h}]+ba/b[height<={h}]/b", "mp4"
+            extra = ["--merge-output-format", "mp4"]
+        with tempfile.TemporaryDirectory() as td:
+            out = os.path.join(td, "v.%(ext)s")
+            cmd = ["yt-dlp", "--no-playlist", "--no-warnings", "-f", fmt,
+                   "--extractor-args", f"youtubepot-bgutilhttp:base_url={POT}",
+                   "-o", out] + extra + [url]
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            files = [os.path.join(td, f) for f in os.listdir(td)]
+            if r.returncode != 0 or not files:
+                return self.send_json({"ok": False, "error": (r.stderr or r.stdout)[-500:]}, 502)
+            path = max(files, key=os.path.getsize)
+            size = os.path.getsize(path)
+            if size == 0:
+                return self.send_json({"ok": False, "error": "empty"}, 502)
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mpeg" if ext == "mp3" else "video/mp4")
+            self.send_header("Content-Disposition", f'attachment; filename="nazzilha.{ext}"')
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            with open(path, "rb") as f:
+                while True:
+                    chunk = f.read(262144)
+                    if not chunk: break
+                    self.wfile.write(chunk)
+    def send_json(self, obj, code=200):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8000"))), H).serve_forever()
