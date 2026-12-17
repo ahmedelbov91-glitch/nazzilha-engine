@@ -31,24 +31,25 @@ class H(BaseHTTPRequestHandler):
             extra = ["-x", "--audio-format", "mp3"]
         else:
             h = {"1080":1080,"720":720,"480":480}.get(mode, 1080)
-            fmt, ext = f"bv*[height<={h}]+ba/b[height<={h}]/b", "mp4"
+            fmt, ext = f"bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b", "mp4"
             extra = ["--merge-output-format", "mp4"]
         with tempfile.TemporaryDirectory() as td:
             out = os.path.join(td, "v.%(ext)s")
-            r = None
-            for client in ["tv", "web_safari", "android_vr", "mweb", "web"]:
+            r = None; errors = []
+            for client in ["android_vr", "tv", "web_safari", "mweb", "web"]:
                 cmd = ["yt-dlp", "--no-playlist", "--no-warnings", "-f", fmt,
                        "--extractor-args", f"youtube:player_client={client}",
                        "--extractor-args", f"youtubepot-bgutilhttp:base_url={POT}",
                        "-o", out] + extra + [url]
                 r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+                errors.append(client + ": " + (r.stderr or "")[-200:])
                 if r.returncode == 0 and os.listdir(td):
                     break
                 for f in os.listdir(td):
                     os.remove(os.path.join(td, f))
             files = [os.path.join(td, f) for f in os.listdir(td)]
             if r.returncode != 0 or not files:
-                return self.send_json({"ok": False, "error": (r.stderr or r.stdout)[-500:]}, 502)
+                return self.send_json({"ok": False, "error": " | ".join(errors)[-1500:]}, 502)
             path = max(files, key=os.path.getsize)
             size = os.path.getsize(path)
             if size == 0:
