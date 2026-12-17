@@ -25,10 +25,17 @@ class H(BaseHTTPRequestHandler):
             extra = ["--merge-output-format", "mp4"]
         with tempfile.TemporaryDirectory() as td:
             out = os.path.join(td, "v.%(ext)s")
-            cmd = ["yt-dlp", "--no-playlist", "--no-warnings", "-f", fmt,
-                   "--extractor-args", f"youtubepot-bgutilhttp:base_url={POT}",
-                   "-o", out] + extra + [url]
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            r = None
+            for client in ["tv", "web_safari", "android_vr", "mweb", "web"]:
+                cmd = ["yt-dlp", "--no-playlist", "--no-warnings", "-f", fmt,
+                       "--extractor-args", f"youtube:player_client={client}",
+                       "--extractor-args", f"youtubepot-bgutilhttp:base_url={POT}",
+                       "-o", out] + extra + [url]
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+                if r.returncode == 0 and os.listdir(td):
+                    break
+                for f in os.listdir(td):
+                    os.remove(os.path.join(td, f))
             files = [os.path.join(td, f) for f in os.listdir(td)]
             if r.returncode != 0 or not files:
                 return self.send_json({"ok": False, "error": (r.stderr or r.stdout)[-500:]}, 502)
