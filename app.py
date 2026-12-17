@@ -10,6 +10,32 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/":
             return self.send_json({"ok": True, "service": "nazzilha-engine"})
 
+
+        if u.path == "/snap":
+            q = urllib.parse.parse_qs(u.query); url = (q.get("url") or [""])[0]
+            import urllib.request
+            req = urllib.request.Request("https://snapsave.app/action.php?lang=en",
+                data=urllib.parse.urlencode({"url": url}).encode(),
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36", "Referer": "https://snapsave.app/"})
+            try:
+                packed = urllib.request.urlopen(req, timeout=60).read().decode("utf-8", "ignore")
+            except Exception as e:
+                return self.send_json({"ok": False, "error": str(e)}, 502)
+            js = """
+const fs=require('fs'),vm=require('vm');let html='';
+const stub=()=>{const o={style:{},length:0};return new Proxy(o,{get:(t,p)=>{if(p==='innerHTML')return html;if(p in t)return t[p];if(p===Symbol.toPrimitive)return()=>' ';return stub()},set:(t,p,v)=>{if(p==='innerHTML')html=v;else t[p]=v;return true},apply:()=>stub()})};
+const document={write:s=>html+=s,querySelector:stub,querySelectorAll:()=>[stub()],getElementById:stub,location:{hostname:'snapsave.app'},body:stub()};
+const window={location:{hostname:'snapsave.app',href:'https://snapsave.app/'},document};
+try{vm.runInNewContext(fs.readFileSync(0,'utf8'),{document,console,window,$:stub,jQuery:stub,location:window.location,gtag:()=>{},dataLayer:[]})}catch(e){}
+console.log(html);
+"""
+            r = subprocess.run(["node", "-e", js], input=packed, capture_output=True, text=True, timeout=60)
+            import re
+            hrefs = re.findall(r'href="(https?://[^"]+)"', r.stdout)
+            links = [h.replace("&amp;", "&") for h in hrefs if "snapsave" not in h]
+            if not links:
+                return self.send_json({"ok": False, "error": "no links"}, 502)
+            return self.send_json({"ok": True, "links": links[:6]})
         if u.path == "/meta":
             q = urllib.parse.parse_qs(u.query); url = (q.get("url") or [""])[0]
             r = subprocess.run(["yt-dlp", "--no-playlist", "--no-warnings", "-j", url], capture_output=True, text=True, timeout=120)
