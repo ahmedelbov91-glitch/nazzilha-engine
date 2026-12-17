@@ -9,6 +9,25 @@ class H(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         if u.path == "/":
             return self.send_json({"ok": True, "service": "nazzilha-engine"})
+
+        if u.path == "/meta":
+            q = urllib.parse.parse_qs(u.query); url = (q.get("url") or [""])[0]
+            r = subprocess.run(["yt-dlp", "--no-playlist", "--no-warnings", "-j", url], capture_output=True, text=True, timeout=120)
+            try:
+                d = json.loads(r.stdout.strip().splitlines()[-1])
+                return self.send_json({"ok": True, "title": d.get("title") or "", "cover": d.get("thumbnail") or "", "duration": d.get("duration")})
+            except Exception:
+                return self.send_json({"ok": False, "error": (r.stderr or "")[-300:]}, 502)
+        if u.path == "/thumb":
+            q = urllib.parse.parse_qs(u.query); url = (q.get("url") or [""])[0]
+            with tempfile.TemporaryDirectory() as td:
+                out = os.path.join(td, "t.jpg")
+                r = subprocess.run(["ffmpeg", "-y", "-ss", "1", "-i", url, "-frames:v", "1", "-vf", "scale=480:-1", out], capture_output=True, text=True, timeout=120)
+                if r.returncode != 0 or not os.path.exists(out):
+                    return self.send_json({"ok": False}, 502)
+                body = open(out, "rb").read()
+                self.send_response(200); self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
         if u.path == "/info":
             q = urllib.parse.parse_qs(u.query); url = (q.get("url") or [""])[0]
             out = {}
