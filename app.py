@@ -36,7 +36,7 @@ class H(BaseHTTPRequestHandler):
         with tempfile.TemporaryDirectory() as td:
             out = os.path.join(td, "v.%(ext)s")
             r = None; errors = []
-            for client in ["android_vr", "tv", "web_safari", "mweb", "web"]:
+            for client in ["android_vr", "android_vr", "android_vr", "tv", "web_safari", "mweb", "web"]:
                 cmd = ["yt-dlp", "--no-playlist", "--no-warnings", "-f", fmt,
                        "--extractor-args", f"youtube:player_client={client}",
                        "--extractor-args", f"youtubepot-bgutilhttp:base_url={POT}",
