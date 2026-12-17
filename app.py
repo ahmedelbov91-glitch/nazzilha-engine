@@ -9,6 +9,16 @@ class H(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         if u.path == "/":
             return self.send_json({"ok": True, "service": "nazzilha-engine"})
+        if u.path == "/info":
+            q = urllib.parse.parse_qs(u.query); url = (q.get("url") or [""])[0]
+            out = {}
+            for client in ["tv", "web_safari", "android_vr", "mweb", "web"]:
+                cmd = ["yt-dlp", "--no-playlist", "--no-warnings", "-F",
+                       "--extractor-args", f"youtube:player_client={client}",
+                       "--extractor-args", f"youtubepot-bgutilhttp:base_url={POT}", url]
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+                out[client] = (r.stdout + r.stderr)[-1200:]
+            return self.send_json(out)
         if u.path != "/dl":
             return self.send_json({"ok": False}, 404)
         q = urllib.parse.parse_qs(u.query)
